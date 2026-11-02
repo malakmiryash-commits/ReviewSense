@@ -59,15 +59,20 @@ class GMMReviewClusterer:
             )
 
         # 1. TF-IDF Feature Extraction
-        self.vectorizer = TfidfVectorizer(
-            stop_words="english",
-            max_features=self.max_features,
-            ngram_range=(1, 2),
-            min_df=1,
-            sublinear_tf=True,
-        )
-        tfidf_matrix = self.vectorizer.fit_transform(texts)
-        self.feature_names = self.vectorizer.get_feature_names_out().tolist()
+        try:
+            self.vectorizer = TfidfVectorizer(
+                stop_words="english",
+                max_features=self.max_features,
+                ngram_range=(1, 2),
+                min_df=1,
+                sublinear_tf=True,
+            )
+            tfidf_matrix = self.vectorizer.fit_transform(texts)
+            self.feature_names = self.vectorizer.get_feature_names_out().tolist()
+        except ValueError as e:
+            if "empty vocabulary" in str(e).lower():
+                raise ValueError("TF-IDF vocabulary is empty. The input reviews contain only stop words or symbols.")
+            raise
 
         if len(self.feature_names) == 0:
             raise ValueError("TF-IDF vocabulary is empty. The input reviews contain only stop words or symbols.")

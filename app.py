@@ -536,27 +536,32 @@ elif st.session_state["current_section"] == "Analyse Reviews":
                             f"Dataset contains {len(raw_df)} reviews, fewer than requested clusters ({n_clusters})."
                         )
                     else:
-                        with st.spinner("Running full pipeline: Sentiment → Aspects → TF-IDF → SVD → GMM..."):
-                            df_sent = enrich_with_sentiment(raw_df, text_column="original_review")
-                            df_aspects = enrich_with_aspects(df_sent, text_column="original_review")
-                            df_clustered, metadata, clusterer = enrich_with_clustering(
-                                df_aspects,
-                                text_column="cleaned_review",
-                                n_clusters=n_clusters,
-                                max_features=max_features,
-                            )
+                        try:
+                            with st.spinner("Running full pipeline: Sentiment → Aspects → TF-IDF → SVD → GMM..."):
+                                df_sent = enrich_with_sentiment(raw_df, text_column="original_review")
+                                df_aspects = enrich_with_aspects(df_sent, text_column="original_review")
+                                df_clustered, metadata, clusterer = enrich_with_clustering(
+                                    df_aspects,
+                                    text_column="cleaned_review",
+                                    n_clusters=n_clusters,
+                                    max_features=max_features,
+                                )
 
-                        st.session_state["batch_results"] = {
-                            "df": df_clustered,
-                            "metadata": metadata,
-                        }
-                        st.success(
-                            "🎉 Full batch analysis and GMM clustering complete! "
-                            "Proceed to the Results & Dashboard section."
-                        )
-                        if st.button("View Results & Dashboard →"):
-                            st.session_state["current_section"] = "Results & Dashboard"
-                            st.rerun()
+                            st.session_state["batch_results"] = {
+                                "df": df_clustered,
+                                "metadata": metadata,
+                            }
+                            st.success(
+                                "🎉 Full batch analysis and GMM clustering complete! "
+                                "Proceed to the Results & Dashboard section."
+                            )
+                            if st.button("View Results & Dashboard →"):
+                                st.session_state["current_section"] = "Results & Dashboard"
+                                st.rerun()
+                        except ValueError as ve:
+                            st.error(f"❌ Clustering could not proceed: {str(ve)}")
+                        except Exception as e:
+                            st.error(f"❌ Unexpected processing error: {str(e)}")
 
 
 # =============================================================================

@@ -38,13 +38,13 @@ def clean_text(text: str) -> str:
     return cleaned
 
 
-def validate_manual_text(text: str) -> Tuple[bool, str]:
+def validate_manual_text(text: Any) -> Tuple[bool, str]:
     """Validates single manual review input.
     
     Returns:
         (is_valid, error_or_success_message)
     """
-    if not text or not text.strip():
+    if not isinstance(text, str) or not text.strip():
         return False, "Review text cannot be empty. Please enter at least one sentence."
     
     cleaned = clean_text(text)
@@ -73,11 +73,15 @@ def load_and_validate_csv(file_source) -> Tuple[Optional[pd.DataFrame], Optional
             df = pd.read_csv(file_source)
         else:
             df = pd.read_csv(file_source)
+    except pd.errors.EmptyDataError:
+        return None, "The uploaded CSV file is empty (0 bytes or no columns)."
     except UnicodeDecodeError:
         try:
             if hasattr(file_source, "seek"):
                 file_source.seek(0)
             df = pd.read_csv(file_source, encoding="latin1")
+        except pd.errors.EmptyDataError:
+            return None, "The uploaded CSV file is empty (0 bytes or no columns)."
         except Exception as e:
             return None, f"Could not decode CSV file: {str(e)}"
     except Exception as e:
@@ -103,9 +107,13 @@ def load_and_validate_csv(file_source) -> Tuple[Optional[pd.DataFrame], Optional
     # Standardize column name
     df = df.rename(columns={target_col: "original_review"})
     
+    # Drop null / NaN review rows
+    df = df.dropna(subset=["original_review"]).copy()
+    
     # Cast to string and drop rows with empty/whitespace reviews
     df["original_review"] = df["original_review"].astype(str).str.strip()
     df = df[df["original_review"].str.len() > 0].copy()
+    df = df[~df["original_review"].str.lower().isin(["nan", "null", "none"])].copy()
     
     # Clean text
     df["cleaned_review"] = df["original_review"].apply(clean_text)

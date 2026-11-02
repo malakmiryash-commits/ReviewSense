@@ -48,14 +48,21 @@ ASPECT_TAXONOMY: Dict[str, List[str]] = {
 }
 
 # Common opinion sentiment adjectives and intensifiers
-OPINION_MODIFIERS = set([
+POSITIVE_OPINIONS = set([
     "exceptional", "incredible", "outstanding", "great", "excellent", "superb", 
     "fantastic", "sublime", "crisp", "punchy", "balanced", "solid", "sturdy", 
     "comfortable", "pleasant", "intuitive", "impressive", "clear", "good",
+    "worth", "bargain", "fast", "easy", "lifesaver", "lightweight",
+])
+
+NEGATIVE_OPINIONS = set([
     "terrible", "awful", "horrible", "cheap", "flimsy", "mediocre", "underwhelming", 
     "poor", "muffled", "loose", "annoying", "irritating", "intolerable", "defective", 
-    "overpriced", "awkward", "bad", "flat", "sticky", "clamping"
+    "overpriced", "awkward", "bad", "flat", "sticky", "clamping", "drains", "drain",
+    "broken", "peeling", "heavy", "headache", "tight",
 ])
+
+OPINION_MODIFIERS = POSITIVE_OPINIONS | NEGATIVE_OPINIONS
 
 
 def extract_aspects_and_opinions(text: str) -> List[Dict[str, Any]]:
@@ -78,7 +85,13 @@ def extract_aspects_and_opinions(text: str) -> List[Dict[str, Any]]:
         return []
 
     cleaned_lower = text.lower()
-    sentences = re.split(r"[.!?]+", cleaned_lower)
+    # Split into clauses across sentence and contrastive conjunction boundaries
+    clauses = [
+        c.strip() for c in re.split(
+            r"[.!?]+|;\s*|,\s*(?:but|however|although|whereas|yet)\b|\b(?:but|however|although|whereas|yet)\b",
+            cleaned_lower,
+        ) if c.strip()
+    ]
     detected_aspects: List[Dict[str, Any]] = []
 
     for aspect_name, keywords in ASPECT_TAXONOMY.items():
@@ -92,17 +105,25 @@ def extract_aspects_and_opinions(text: str) -> List[Dict[str, Any]]:
                 matched_keywords.append(kw)
 
         if matched_keywords:
-            # Locate sentences or clauses mentioning the aspect
-            for sentence in sentences:
-                sentence_clean = sentence.strip()
-                if any(re.search(r"\b" + re.escape(kw) + r"\b", sentence_clean) for kw in matched_keywords):
-                    if sentence_clean:
-                        snippets.append(sentence_clean)
+            # Locate clauses mentioning the aspect
+            for clause in clauses:
+                if any(re.search(r"\b" + re.escape(kw) + r"\b", clause) for kw in matched_keywords):
+                    snippets.append(clause)
 
             # Analyze sentiment specifically of the snippet context
             context_text = " ".join(snippets) if snippets else text
             context_scores = _vader.polarity_scores(context_text)
             compound = context_scores["compound"]
+
+            # Fallback to opinion lexicon if VADER score is neutral
+            if -0.05 < compound < 0.05:
+                words = set(re.findall(r"\b\w+\b", context_text))
+                pos_hits = len(words & POSITIVE_OPINIONS)
+                neg_hits = len(words & NEGATIVE_OPINIONS)
+                if pos_hits > neg_hits:
+                    compound = 0.5
+                elif neg_hits > pos_hits:
+                    compound = -0.5
 
             if compound >= 0.05:
                 polarity = "Positive"

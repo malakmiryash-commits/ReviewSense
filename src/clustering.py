@@ -74,15 +74,18 @@ class GMMReviewClusterer:
 
         # 2. Dimensionality Reduction (TruncatedSVD for GMM stability)
         # Ensure svd_components is strictly < min(n_samples, n_features)
-        max_possible_dim = min(n_samples - 1, tfidf_matrix.shape[1] - 1)
-        actual_svd_dim = max(2, min(self.svd_components, max_possible_dim))
+        max_possible_dim = max(1, min(n_samples - 1, tfidf_matrix.shape[1] - 1))
+        actual_svd_dim = min(self.svd_components, max_possible_dim)
         
         self.svd = TruncatedSVD(n_components=actual_svd_dim, random_state=self.random_state)
         reduced_features = self.svd.fit_transform(tfidf_matrix)
 
         # 2D projection for visualization
-        self.svd_2d = TruncatedSVD(n_components=2, random_state=self.random_state)
-        coords_2d = self.svd_2d.fit_transform(tfidf_matrix)
+        if max_possible_dim >= 2:
+            self.svd_2d = TruncatedSVD(n_components=2, random_state=self.random_state)
+            coords_2d = self.svd_2d.fit_transform(tfidf_matrix)
+        else:
+            coords_2d = np.hstack([reduced_features[:, :1], np.zeros((n_samples, 1))])
 
         # 3. Gaussian Mixture Model Fitting
         # Using covariance_type='diag' and reg_covar to prevent singular covariance matrices
@@ -146,6 +149,8 @@ def enrich_with_clustering(
     df: pd.DataFrame,
     text_column: str = "cleaned_review",
     n_clusters: int = 3,
+    max_features: int = 400,
+    svd_components: int = 6,
 ) -> Tuple[pd.DataFrame, Dict[str, Any], GMMReviewClusterer]:
     """Runs the complete clustering pipeline on a DataFrame.
 
@@ -159,7 +164,11 @@ def enrich_with_clustering(
     df = df.copy()
     texts = df[text_column].tolist()
 
-    clusterer = GMMReviewClusterer(n_clusters=n_clusters)
+    clusterer = GMMReviewClusterer(
+        n_clusters=n_clusters,
+        max_features=max_features,
+        svd_components=svd_components,
+    )
     labels, probs, coords_2d, metadata = clusterer.fit_and_predict(texts)
 
     df["cluster_id"] = labels
